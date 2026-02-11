@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TS NPC Database</title>
+    
+    <!-- 1. Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Load React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 3. Load Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap');
+        body { font-family: 'Sarabun', sans-serif; }
+        
+        /* Smooth scrolling */
+        html { scroll-behavior: smooth; }
+
+        /* --- Dual Range Slider CSS --- */
+        .slider-container {
+            position: relative;
+            height: 6px;
+            width: 100%;
+            background-color: #E5E7EB; /* gray-200 */
+            border-radius: 9999px;
+            margin-top: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .slider-track {
+            position: absolute;
+            height: 100%;
+            background-color: #EAB308; /* yellow-500 */
+            border-radius: 9999px;
+            z-index: 1;
+        }
+
+        .range-input {
+            position: absolute;
+            width: 100%;
+            height: 5px;
+            top: 0; /* Align with container */
+            background: none;
+            pointer-events: none;
+            -webkit-appearance: none;
+            appearance: none;
+            z-index: 2; /* Thumbs above track */
+            margin: 0;
+        }
+
+        /* Chrome, Safari, Edge, Opera */
+        .range-input::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background-color: #EAB308; /* yellow-500 */
+            border: 2px solid white;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            margin-top: -5px; /* Adjust to center vertically relative to track height if needed */
+        }
+        
+        /* Firefox */
+        .range-input::-moz-range-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background-color: #EAB308;
+            border: 2px solid white;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- Setup Globals from CDN ---
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- INTERNAL ICON DEFINITIONS ---
+        const Icon = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+
+        const Search = (props) => <Icon {...props}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></Icon>;
+        const MapPin = (props) => <Icon {...props}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></Icon>;
+        const Package = (props) => <Icon {...props}><path d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></Icon>;
+        const RefreshCw = (props) => <Icon {...props}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></Icon>;
+        const Filter = (props) => <Icon {...props}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></Icon>;
+        const Shield = (props) => <Icon {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></Icon>;
+        const AlertCircle = (props) => <Icon {...props}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></Icon>;
+        const FileText = (props) => <Icon {...props}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></Icon>;
+        const Zap = (props) => <Icon {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></Icon>;
+        const Sword = (props) => <Icon {...props}><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></Icon>;
+        const ShieldIcon = Shield; 
+        const Wind = (props) => <Icon {...props}><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></Icon>;
+        const BookOpen = (props) => <Icon {...props}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></Icon>;
+        const Navigation = (props) => <Icon {...props}><polygon points="3 11 22 2 13 21 11 13 3 11"/></Icon>;
+        const MapIcon = (props) => <Icon {...props}><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></Icon>;
+        const ArrowUp = (props) => <Icon {...props}><path d="m18 15-6-6-6 6"/></Icon>;
+
+        // --- Configuration & Assets ---
+        const ASSETS = {
+            elements: {
+                Earth: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/E_Earth.png",
+                Water: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/E_Water.png",
+                Fire: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/E_Fire.png",
+                Wind: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/E_Wind.png",
+                Dark: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/E_Dark.png",
+                Light: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/E_Light.png",
+                Mind: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/E_Mind.png",
+            },
+            holyElements: {
+                Earth: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/H_Earth.png",
+                Water: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/H_Water.png",
+                Fire: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/H_Fire.png",
+                Wind: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/H_Wind.png",
+                Dark: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/H_Dark.png",
+                Light: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/H_Light.png",
+            },
+            bars: {
+                hp: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/HPG.png",
+                sp: "https://raw.githubusercontent.com/firstxcore/my-website-images/refs/heads/main/SPG.png",
+            },
+            csvUrl: "https://raw.githubusercontent.com/firstxcore/my-website-images/main/TS_NPC_DB.csv",
+            npcImageBase: "https://raw.githubusercontent.com/firstxcore/ts-npc/refs/heads/main/"
+        };
+
+        // --- Helper Functions ---
+        const resolveElement = (raw) => {
+            if (!raw) return 'Earth';
+            const str = String(raw).trim().toLowerCase();
+            if (str === '1' || str === '0') return 'Earth';
+            if (str === '2') return 'Water';
+            if (str === '3') return 'Fire';
+            if (str === '4') return 'Wind';
+            if (str === '5') return 'Light'; 
+            if (str === '6') return 'Dark'; 
+            if (str === '7') return 'Mind';
+            if (str.includes('ดิน') || str.includes('earth')) return 'Earth';
+            if (str.includes('น้ำ') || str.includes('water')) return 'Water';
+            if (str.includes('ไฟ') || str.includes('fire')) return 'Fire';
+            if (str.includes('ลม') || str.includes('wind')) return 'Wind';
+            if (str.includes('มืด') || str.includes('dark')) return 'Dark';
+            if (str.includes('แสง') || str.includes('light')) return 'Light';
+            if (str.includes('จิต') || str.includes('mind')) return 'Mind';
+            return 'Earth';
+        };
+
+        // --- Components ---
+        const ElementIcon = ({ elementRaw, isHoly }) => {
+            const elKey = resolveElement(elementRaw);
+            const normalIcon = ASSETS.elements[elKey];
+            const holyIcon = isHoly ? ASSETS.holyElements[elKey] : null;
+            return (
+                <div className="flex gap-1 items-center">
+                    <img src={normalIcon || ASSETS.elements.Earth} alt={elKey} title={`ธาตุ: ${elKey}`} className="w-8 h-8 object-contain hover:scale-110 transition-transform cursor-help" />
+                    {isHoly && holyIcon && (
+                        <img src={holyIcon} alt={`Holy ${elKey}`} title={`NPC ศักดิ์สิทธิ์ ธาตุ: ${elKey}`} className="w-8 h-8 object-contain hover:scale-110 transition-transform cursor-help" />
+                    )}
+                </div>
+            );
+        };
+
+        const StatBar = ({ type, value }) => {
+            const imgUrl = type === 'HP' ? ASSETS.bars.hp : ASSETS.bars.sp;
+            const colorClass = type === 'HP' ? 'text-red-600' : 'text-blue-600';
+            return (
+                <div className="flex items-center gap-2 mb-1">
+                    <div className="w-24 h-4 relative bg-gray-200 rounded-sm">
+                        <img src={imgUrl} alt={type} className="w-full h-full object-cover rounded-sm shadow-sm" />
+                    </div>
+                    <span className={`text-xs font-bold ${colorClass} min-w-[30px] text-right`}>
+                        {typeof value === 'number' ? value.toLocaleString() : value}
+                    </span>
+                </div>
+            );
+        };
+
+        const StatGrid = ({ int, atk, def, agi }) => (
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1 mt-2 bg-gray-50 p-2 rounded border border-gray-100 text-xs">
+                <div className="flex justify-between text-purple-700"><span className="font-bold flex items-center gap-1"><Zap size={10} /> INT:</span><span>{int}</span></div>
+                <div className="flex justify-between text-red-700"><span className="font-bold flex items-center gap-1"><Sword size={10} /> ATK:</span><span>{atk}</span></div>
+                <div className="flex justify-between text-blue-700"><span className="font-bold flex items-center gap-1"><ShieldIcon size={10} /> DEF:</span><span>{def}</span></div>
+                <div className="flex justify-between text-green-700"><span className="font-bold flex items-center gap-1"><Wind size={10} /> AGI:</span><span>{agi}</span></div>
+            </div>
+        );
+
+        const NpcImage = ({ id }) => {
+            const [src, setSrc] = useState(`${ASSETS.npcImageBase}${id}.png`);
+            const [error, setError] = useState(false);
+            useEffect(() => { setSrc(`${ASSETS.npcImageBase}${id}.png`); setError(false); }, [id]);
+            const handleError = () => { setError(true); };
+            if (error) {
+                return (
+                    <div className="w-[120px] h-[150px] bg-gray-100 flex flex-col items-center justify-center border border-gray-200 rounded text-gray-400 text-xs text-center p-2">
+                        <AlertCircle size={24} className="mb-1 opacity-50" />
+                        <span>No Image</span>
+                    </div>
+                );
+            }
+            return (
+                <img src={src} alt={`NPC ${id}`} onError={handleError} className="w-[120px] h-[150px] object-contain bg-white rounded border border-gray-100 shadow-sm" />
+            );
+        };
+
+        const ScrollToTop = () => {
+            const [isVisible, setIsVisible] = useState(false);
+            const toggleVisibility = () => {
+                if (window.pageYOffset > 300) setIsVisible(true);
+                else setIsVisible(false);
+            };
+            const scrollToTop = () => {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            };
+            useEffect(() => {
+                window.addEventListener("scroll", toggleVisibility);
+                return () => window.removeEventListener("scroll", toggleVisibility);
+            }, []);
+            return (
+                <div className="fixed bottom-4 right-4 z-50">
+                    {isVisible && (
+                        <button onClick={scrollToTop} className="bg-yellow-500 hover:bg-yellow-600 text-white p-3 rounded-full shadow-lg transition-all duration-300 transform hover:scale-110" title="กลับขึ้นบน"><ArrowUp size={24} /></button>
+                    )}
+                </div>
+            );
+        };
+
+        // --- Main App Component ---
+        const App = () => {
+            const [npcs, setNpcs] = useState([]);
+            const [loading, setLoading] = useState(true);
+            
+            const [filters, setFilters] = useState({
+                type: 'all', element: 'all', minLevel: 1, maxLevel: 200, drops: '', location: '', district: '', city: ''
+            });
+
+            // Calculate percentage for slider track
+            const minPos = ((filters.minLevel - 1) / 199) * 100;
+            const maxPos = ((filters.maxLevel - 1) / 199) * 100;
+
+            const fetchData = async (forceRefresh = false) => {
+                try {
+                    setLoading(true);
+                    let fetchUrl = ASSETS.csvUrl;
+                    if (forceRefresh) fetchUrl += `?t=${new Date().getTime()}`;
+                    else fetchUrl += `?t=${Math.floor(Date.now() / 60000)}`; 
+
+                    const response = await fetch(fetchUrl);
+                    if (!response.ok) throw new Error("Network response was not ok");
+                    
+                    const buffer = await response.arrayBuffer();
+                    const decoder = new TextDecoder('windows-874'); 
+                    let text = decoder.decode(buffer);
+                    if (text.charCodeAt(0) === 0xFEFF) text = text.substr(1);
+
+                    const lines = text.split('\n').filter(l => l.trim() !== '');
+                    if (lines.length === 0) return;
+
+                    const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+                    const findKey = (candidates) => headers.findIndex(h => candidates.some(c => c.toLowerCase() === h.toLowerCase()));
+                    
+                    const idx = {
+                        id: 0, type: 1, name: 2, level: 3, element: 4, hp: 5, sp: 6, int: 7, atk: 8, def: 9, agi: 12,
+                        skill1: 13, skill2: 14, skill3: 15, drop1: 16, loc: 17, dist: 18, city: 19, mapId: 20
+                    };
+
+                    const parsedData = lines.slice(1).map(line => {
+                        const values = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(',');
+                        const row = values ? values.map(v => v ? v.replace(/^"|"$/g, '').trim() : '') : [];
+                        const id = row[idx.id] || '0';
+                        let name = row[idx.name] || 'Unknown';
+                        if (name.length < 4 && !isNaN(parseInt(name))) { // Simple check for bad shift
+                             // Handle shift logic if needed, but sticking to index is safer with updated csv structure
+                        }
+
+                        const skills = [row[idx.skill1], row[idx.skill2], row[idx.skill3]]
+                            .filter(s => s && s !== '-' && s !== '0' && s.trim() !== '' && !/^\d+$/.test(s.trim()))
+                            .join(', ');
+                        const drops = row[idx.drop1] && row[idx.drop1] !== '0' ? row[idx.drop1] : '-';
+                        const getInt = (i) => parseInt(row[i]) || 0;
+                        let mapId = row[idx.mapId];
+                        if (!mapId || mapId.trim() === '' || mapId === '0') mapId = 'N/A';
+
+                        return {
+                            id: id, name: name,
+                            type: row[idx.type] || (parseInt(row[idx.hp]) > 20000 ? 'Holy' : 'Normal'),
+                            level: getInt(idx.level),
+                            element: row[idx.element] || '3',
+                            hp: getInt(idx.hp), sp: getInt(idx.sp),
+                            int: getInt(idx.int), atk: getInt(idx.atk), def: getInt(idx.def), agi: getInt(idx.agi),
+                            skills: skills || '-', drops: drops,
+                            location: row[idx.loc] || '-', district: row[idx.dist] || '-', nearCity: row[idx.city] || '-',
+                            mapId: mapId 
+                        };
+                    });
+                    const validData = parsedData.filter(d => d.id && d.id !== '0');
+                    setNpcs(validData.length > 0 ? validData : parsedData);
+                } catch (err) {
+                    console.error("Error parsing CSV:", err);
+                    setNpcs([]); 
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            useEffect(() => { fetchData(); }, []);
+
+            const handleReset = () => {
+                if(confirm("คุณต้องการโหลดข้อมูลใหม่จากเซิร์ฟเวอร์ใช่หรือไม่?")) {
+                    setNpcs([]); fetchData(true);
+                }
+            };
+
+            const filteredNpcs = useMemo(() => {
+                return npcs.filter(npc => {
+                    const isHoly = (npc.type && (npc.type.includes('Holy') || npc.type.includes('ศักดิ์สิทธิ์'))) || npc.hp > 20000;
+                    if (filters.type === 'normal' && isHoly) return false;
+                    if (filters.type === 'holy' && !isHoly) return false;
+                    if (filters.element !== 'all') {
+                        const resolvedEl = resolveElement(npc.element);
+                        if (resolvedEl !== filters.element) return false;
+                    }
+                    if (npc.level < filters.minLevel || npc.level > filters.maxLevel) return false;
+                    if (filters.drops && !npc.drops.toLowerCase().includes(filters.drops.toLowerCase())) return false;
+                    if (filters.location && !npc.location.toLowerCase().includes(filters.location.toLowerCase())) return false;
+                    if (filters.district && !npc.district.toLowerCase().includes(filters.district.toLowerCase())) return false;
+                    if (filters.city && !npc.nearCity.toLowerCase().includes(filters.city.toLowerCase())) return false;
+                    return true;
+                });
+            }, [npcs, filters]);
+
+            const handleFilterChange = (key, value) => {
+                setFilters(prev => ({ ...prev, [key]: value }));
+            };
+
+            // Range Slider Handler
+            const handleRangeChange = (e) => {
+                const value = Math.max(1, Math.min(200, Number(e.target.value)));
+                // No specific logic needed here as individual inputs handle min/max constraints
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-50 font-sans text-gray-800">
+                    <ScrollToTop />
+                    <header className="bg-gray-900 border-b-4 border-yellow-500 shadow-lg sticky top-0 z-50">
+                        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-4">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-yellow-500 p-2 rounded-lg text-gray-900"><Shield size={28} strokeWidth={2.5} /></div>
+                                <div>
+                                    <h1 className="text-xl font-black text-white tracking-wider uppercase">TS NPC <span className="text-yellow-400">Database</span></h1>
+                                    <p className="text-xs text-gray-400">ฐานข้อมูล NPC เกม TS Online</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button onClick={handleReset} className="flex items-center gap-1 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white px-3 py-1.5 rounded text-xs transition-colors border border-gray-700">
+                                    <RefreshCw size={14} /> รีเซ็ตข้อมูล
+                                </button>
+                                <div className="text-right hidden md:block">
+                                    <div className="text-yellow-500 font-bold text-xs">NPC ทั้งหมด: {npcs.length}</div>
+                                    <div className="text-gray-400 text-[10px]">แสดงผล: {filteredNpcs.length}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto px-4 py-4 space-y-4">
+                        <div className="bg-white p-4 rounded-xl shadow-md border border-gray-100">
+                            <div className="flex items-center gap-2 mb-3 text-gray-700 font-bold border-b pb-2 text-sm">
+                                <Filter size={16} />
+                                <h2>ตัวกรองข้อมูล</h2>
+                            </div>
+
+                            <div className="grid grid-cols-12 gap-3 text-sm">
+                                <div className="col-span-12 md:col-span-4 lg:col-span-3 space-y-1">
+                                    <label className="font-semibold text-gray-500 text-xs">ประเภท & ธาตุ</label>
+                                    <div className="flex gap-2 h-8">
+                                        <div className="flex bg-gray-100 p-0.5 rounded w-1/2">
+                                            {['all', 'normal', 'holy'].map(type => (
+                                                <button key={type} onClick={() => handleFilterChange('type', type)} className={`flex-1 text-[10px] rounded transition-all flex items-center justify-center ${filters.type === type ? 'bg-white text-yellow-600 font-bold shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>{type === 'all' ? 'All' : type === 'normal' ? 'NPC' : 'Holy'}</button>
+                                            ))}
+                                        </div>
+                                        <select className="w-1/2 px-2 border border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-yellow-400 outline-none text-xs" value={filters.element} onChange={(e) => handleFilterChange('element', e.target.value)}>
+                                            <option value="all">ทุกธาตุ</option><option value="Earth">ดิน</option><option value="Water">น้ำ</option><option value="Fire">ไฟ</option><option value="Wind">ลม</option><option value="Light">แสง</option><option value="Dark">มืด</option><option value="Mind">จิต</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                {/* Dual Range Slider for Level */}
+                                <div className="col-span-12 md:col-span-4 lg:col-span-3 space-y-1">
+                                    <label className="font-semibold text-gray-500 text-xs flex justify-between">
+                                        <span>ช่วงเลเวล</span>
+                                        <span className="text-yellow-600 font-bold">{filters.minLevel} - {filters.maxLevel}</span>
+                                    </label>
+                                    <div className="flex items-center gap-2 h-8">
+                                        {/* Input Min */}
+                                        <input className="w-12 px-1 py-1 border rounded text-center text-xs bg-gray-50" 
+                                               value={filters.minLevel} 
+                                               onChange={(e) => {
+                                                   const val = Math.min(parseInt(e.target.value) || 1, filters.maxLevel - 1);
+                                                   handleFilterChange('minLevel', val);
+                                               }} 
+                                        />
+                                        
+                                        {/* Dual Slider Container */}
+                                        <div className="flex-1 px-1">
+                                            <div className="slider-container">
+                                                <div className="slider-track" style={{ left: `${minPos}%`, width: `${maxPos - minPos}%` }}></div>
+                                                <input 
+                                                    type="range" min="1" max="200" 
+                                                    value={filters.minLevel} 
+                                                    onChange={(e) => {
+                                                        const val = Math.min(Number(e.target.value), filters.maxLevel - 1);
+                                                        handleFilterChange('minLevel', val);
+                                                    }}
+                                                    className="range-input"
+                                                />
+                                                <input 
+                                                    type="range" min="1" max="200" 
+                                                    value={filters.maxLevel} 
+                                                    onChange={(e) => {
+                                                        const val = Math.max(Number(e.target.value), filters.minLevel + 1);
+                                                        handleFilterChange('maxLevel', val);
+                                                    }}
+                                                    className="range-input"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Input Max */}
+                                        <input className="w-12 px-1 py-1 border rounded text-center text-xs bg-gray-50" 
+                                               value={filters.maxLevel} 
+                                               onChange={(e) => {
+                                                   const val = Math.max(parseInt(e.target.value) || 200, filters.minLevel + 1);
+                                                   handleFilterChange('maxLevel', val);
+                                               }} 
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="col-span-12 md:col-span-4 lg:col-span-2 space-y-1">
+                                    <label className="font-semibold text-gray-500 text-xs flex items-center gap-1"><Package size={12} /> ไอเทมดรอป</label>
+                                    <div className="relative h-8">
+                                        <input type="text" placeholder="พิมพ์ชื่อไอเทม..." value={filters.drops} onChange={(e) => handleFilterChange('drops', e.target.value)} className="w-full h-full pl-2 pr-2 border border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-yellow-400 outline-none text-xs" />
+                                    </div>
+                                </div>
+                                <div className="col-span-12 lg:col-span-4 space-y-1">
+                                    <label className="font-semibold text-gray-500 text-xs flex items-center gap-1"><MapPin size={12} /> สถานที่ (พบ / เขต / เมือง)</label>
+                                    <div className="grid grid-cols-3 gap-2 h-8">
+                                        <input type="text" placeholder="พบ..." value={filters.location} onChange={(e) => handleFilterChange('location', e.target.value)} className="w-full h-full px-2 border border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-yellow-400 outline-none text-xs" />
+                                        <input type="text" placeholder="เขต..." value={filters.district} onChange={(e) => handleFilterChange('district', e.target.value)} className="w-full h-full px-2 border border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-yellow-400 outline-none text-xs" />
+                                        <input type="text" placeholder="เมือง..." value={filters.city} onChange={(e) => handleFilterChange('city', e.target.value)} className="w-full h-full px-2 border border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-yellow-400 outline-none text-xs" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {loading ? (
+                            <div className="flex justify-center items-center h-64 text-gray-400"><RefreshCw className="animate-spin mr-2" /> กำลังโหลดข้อมูล...</div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                                {filteredNpcs.map((npc, index) => {
+                                    const isHoly = (npc.type && (npc.type.includes('Holy') || npc.type.includes('ศักดิ์สิทธิ์'))) || npc.hp > 20000;
+                                    return (
+                                        <div key={index} className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100 overflow-hidden group flex flex-col h-full">
+                                            <div className="bg-gradient-to-r from-gray-50 to-white px-3 py-2 flex justify-between items-center border-b border-gray-100">
+                                                <div className="flex items-center gap-2">
+                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isHoly ? 'bg-yellow-100 text-yellow-700 border border-yellow-200' : 'bg-gray-200 text-gray-600'}`}>Lv. {npc.level}</span>
+                                                    {isHoly && <span className="text-[10px] font-bold text-yellow-600">★ ศักดิ์สิทธิ์</span>}
+                                                </div>
+                                                <ElementIcon elementRaw={npc.element} isHoly={isHoly} />
+                                            </div>
+                                            <div className="p-3 flex gap-3 flex-1">
+                                                <div className="flex-shrink-0 relative">
+                                                    <NpcImage id={npc.id} />
+                                                    <div className="absolute -bottom-1 -right-1 bg-gray-800 text-yellow-400 text-[10px] font-bold px-1.5 py-0.5 rounded shadow z-10">ID: {npc.id}</div>
+                                                </div>
+                                                <div className="flex-1 min-w-0 flex flex-col">
+                                                    <h3 className="font-bold text-base text-gray-800 truncate mb-1" title={npc.name}>{npc.name}</h3>
+                                                    <div className="space-y-0.5"><StatBar type="HP" value={npc.hp} /><StatBar type="SP" value={npc.sp} /></div>
+                                                    <StatGrid int={npc.int} atk={npc.atk} def={npc.def} agi={npc.agi} />
+                                                </div>
+                                            </div>
+                                            <div className="bg-blue-50 px-3 py-2 border-t border-blue-100 text-xs">
+                                                <div className="flex items-start gap-1.5"><BookOpen size={12} className="text-blue-500 mt-0.5 flex-shrink-0" /><p className="text-blue-900 leading-tight"><span className="font-bold text-blue-700">ทักษะ:</span> {npc.skills}</p></div>
+                                            </div>
+                                            <div className="bg-gray-50 px-3 py-2 text-xs space-y-1.5 border-t border-gray-100">
+                                                <div className="flex items-start gap-1.5"><Package size={12} className="text-gray-400 mt-0.5 flex-shrink-0" /><p className="text-gray-600 break-words line-clamp-1 leading-tight" title={npc.drops}><span className="font-semibold text-gray-500">ดรอป:</span> {npc.drops}</p></div>
+                                                <div className="pt-1.5 border-t border-gray-200 space-y-1">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <MapPinIcon size={12} className="text-red-400 flex-shrink-0" />
+                                                        <div className="flex flex-wrap gap-1 items-center">
+                                                            <p className="text-gray-700 truncate"><span className="font-semibold text-gray-500">พบ:</span> {npc.location === '-' ? 'ไม่ระบุ' : npc.location}</p>
+                                                            {npc.mapId !== 'N/A' && (
+                                                                <span className="text-[9px] bg-gray-200 text-gray-600 px-1 py-0.5 rounded border border-gray-300">
+                                                                    ID: {npc.mapId}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    {npc.district !== '-' && <div className="flex items-center gap-1.5 ml-4"><MapIcon size={10} className="text-gray-400" /><p className="text-gray-600 truncate"><span className="font-semibold text-gray-500">เขต:</span> {npc.district}</p></div>}
+                                                    {npc.nearCity !== '-' && <div className="flex items-center gap-1.5 ml-4"><Navigation size={10} className="text-gray-400" /><p className="text-gray-600 truncate"><span className="font-semibold text-gray-500">เมือง:</span> {npc.nearCity}</p></div>}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </main>
+                    <footer className="bg-gray-900 text-gray-500 py-4 mt-8 text-center text-xs border-t border-yellow-600">
+                        <p>© TS NPC Database Project. Powered by React & Tailwind.</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const MapPinIcon = ({ size, className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        );
+
+        // --- Mount App ---
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
